@@ -396,7 +396,34 @@ function viewAdd(){
     +'<div class="field"><label>Notes</label><textarea placeholder="Fits small · hand-wash · bought in Jaipur" oninput="state.form.notes=this.value">'+esc(f.notes)+'</textarea></div>'
     +'<div style="display:flex;gap:10px;margin-top:6px"><button class="btn btn-fill btn-block" onclick="saveItem()" '+(state.analyzing?"disabled":"")+'>'+(state.editId?"Save changes":"Add to closet")+'</button>'+(state.editId?'<button class="btn" onclick="state.editId=null;state.form=null;goTab(\'closet\')">Cancel</button>':"")+'</div>';
 }
-window.singleUpload=async file=>{if(!file)return;const img=await compress(file);if(!img){banner("Couldn't read that image","err");return;}state.form.image=img;setState({analyzing:true});try{if((state.settings.apiBase||"").trim()){const items=await classifyPhoto(img);if(items&&items.length){const it=items[0];state.form={...state.form,name:it.label,category:it.category,color:it.color,pattern:it.pattern,fabric:it.fabric,occasion:it.occasion,image:img};banner("Tagged: "+it.label+" — check the details & save","info");}else throw new Error("nothing detected");}else throw new Error("no-endpoint");}catch(e){try{const attrs=await analyzeImageLocal(img);state.form={...state.form,...attrs,image:img};banner("Colour detected — set the rest & save","info");}catch{state.form={...state.form,image:img};banner("Photo added — fill in the details & save","info");}}setState({analyzing:false});};
+window.singleUpload=async file=>{
+  if(!file)return;
+  const img=await compress(file);
+  if(!img){banner("Couldn't read that image","err");return;}
+  state.form.image=img;setState({analyzing:true});
+  const hasEndpoint=(state.settings.apiBase||"").trim();
+  try{
+    if(hasEndpoint){
+      const items=await classifyPhoto(img);
+      if(items&&items.length){
+        const it=items[0];
+        state.form={...state.form,name:it.label,category:it.category,color:it.color,pattern:it.pattern,fabric:it.fabric,occasion:it.occasion,image:img};
+        banner("Tagged: "+it.label+" \u2014 check the details & save","info");
+      }else throw new Error("nothing detected");
+    }else throw new Error("no-endpoint");
+  }catch(e){
+    try{
+      const attrs=await analyzeImageLocal(img);
+      state.form={...state.form,...attrs,image:img};
+      if(hasEndpoint&&e.message!=="nothing detected")banner("Cloud scan failed ("+e.message+") \u2014 used on-device colour detection instead","err",5000);
+      else banner("Colour detected \u2014 set the rest & save","info");
+    }catch{
+      state.form={...state.form,image:img};
+      banner("Photo added \u2014 fill in the details & save","info");
+    }
+  }
+  setState({analyzing:false});
+};
 /* ---------- Cloudflare classify + multi-item scan flow ---------- */
 async function classifyPhoto(dataUrl){
   const base=(state.settings.apiBase||"").replace(/\/+$/,"");
